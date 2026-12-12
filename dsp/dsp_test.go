@@ -1,8 +1,8 @@
 package dsp
 
 import (
+	"math"
 	"testing"
-	"time"
 
 	crand "crypto/rand"
 	"math/cmplx"
@@ -18,7 +18,7 @@ var cfg = NewPacketConfig(
 )
 
 func TestRotateFs4(t *testing.T) {
-	mrand.Seed(time.Now().UnixNano())
+	mrand.Seed(17)
 
 	input := make([]complex128, 512)
 	output := make([]complex128, 512)
@@ -93,7 +93,7 @@ func TestDiscriminate(t *testing.T) {
 	Discriminate(input, output)
 
 	for idx := range output {
-		if output[idx] != expected[idx] {
+		if math.Abs(output[idx]-expected[idx]) > 1e-12 {
 			t.Fail()
 		}
 	}

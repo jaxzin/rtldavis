@@ -1,5 +1,16 @@
 # rtldavis
 
+This repository builds as `github.com/jaxzin/rtldavis`. Its receiver integrates
+FSK tone energy over each symbol to improve weak-signal acquisition; accepted
+packets still require the Davis CRC. Synthetic tests cover frequency offset,
+block boundaries, invalid CRCs, and reset behavior. Run `go test -mod=mod ./...`
+with the librtlsdr development package installed.
+
+GitHub Actions tests Linux AMD64 and ARM64 and publishes a commit-addressed
+ARM64 binary after a successful master build. Release assets are never replaced.
+The binary requires Debian 12-compatible libc and librtlsdr.so.0. Receiver flags
+and weather output retain their existing format.
+
 ## About this Repository
 
 This fork (mdickers47/rtldavis) is a fork of
