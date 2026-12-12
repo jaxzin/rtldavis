@@ -32,11 +32,10 @@ package protocol
 import (
 	"fmt"
 	"log"
-	"math"
 	"math/rand"
 
-	"github.com/lheijst/rtldavis/crc"
-	"github.com/lheijst/rtldavis/dsp"
+	"github.com/jaxzin/rtldavis/crc"
+	"github.com/jaxzin/rtldavis/dsp"
 )
 
 var Verbose bool
@@ -44,7 +43,7 @@ var Verbose bool
 func NewPacketConfig(symbolLength int) (cfg dsp.PacketConfig) {
 	return dsp.NewPacketConfig(
 		19200,
-		14,
+		symbolLength,
 		16,
 		80,
 		"1100101110001001",
@@ -218,31 +217,10 @@ func (p *Parser) Parse(pkts []dsp.Packet) (msgs []Message) {
 		if p.Checksum(pkt.Data[2:]) != 0 {
 			continue
 		}
-		// Thanks to Steve Wormley for an improved calculation of freqError.
-		// Look at the packet's preamble to determine frequency error between
-		// transmitter and receiver.
-		// It should have equal ones and zeros so we should average out to 0
-		// Have to stride this at the same as symbol length
-		lower := pkt.Idx + 0*p.Cfg.SymbolLength
-		upper := pkt.Idx + 16*p.Cfg.SymbolLength
-		tail := p.Demodulator.Discriminated[lower:upper]
-		stride := lower % p.Cfg.SymbolLength
-		count := 0
-		var mean float64
-		var discrim [16]float64
-		for i, sample := range tail {
-			if i % p.Cfg.SymbolLength == stride {
-				mean += sample
-				discrim[count]=sample
-				count++
-			}
-		}
-		mean /= float64(count)
-		if (Verbose) {log.Printf("m1: %f l: %d c: %d x: %.2f",mean,len(tail),count,discrim)}
+        // Matched-tone output is energy, not an instantaneous phase angle.
+        // Estimate carrier error from the CRC-validated symbols themselves.
+        freqerr := p.carrierError(pkt)
 
-		// The preamble is a set of 0 and 1 symbols, equal in number. The driminator's output is
-		// measured in radians.
-		freqerr := -int((mean*float64(p.Cfg.SampleRate))/(2*math.Pi))
 		msg := NewMessage(pkt)
 		msgs = append(msgs, msg)
 		// Per transmitter and per channel we have a list of p.maxTrChList frequency errors

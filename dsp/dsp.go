@@ -1,19 +1,19 @@
 /*
-   rtldavis, an rtl-sdr receiver for Davis Instruments weather stations.
-   Copyright (C) 2015  Douglas Hall
+rtldavis, an rtl-sdr receiver for Davis Instruments weather stations.
+Copyright (C) 2015  Douglas Hall
 
-   This program is free software: you can redistribute it and/or modify
-   it under the terms of the GNU General Public License as published by
-   the Free Software Foundation, either version 3 of the License, or
-   (at your option) any later version.
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
 
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
 
-   You should have received a copy of the GNU General Public License
-   along with this program.  If not, see <http://www.gnu.org/licenses/>.
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 package dsp
 
@@ -144,7 +144,7 @@ func (d *Demodulator) Slice(indices []int) (pkts []Packet) {
 	for _, qIdx := range indices {
 		// Check that we're still within the first sample block. We'll catch
 		// the message on the next sample block otherwise.
-		if qIdx > d.Cfg.BlockSize {
+		if qIdx >= d.Cfg.BlockSize {
 			continue
 		}
 
@@ -242,7 +242,12 @@ type Demodulator struct {
 	slices [][]byte
 	pkt    []byte
 
-	lut ByteToCmplxLUT
+	previousCandidates map[string]bool
+	matchedIQ          []complex128
+	matchedMix         []complex128
+	matchedPower       []float64
+	matchedTones       [3][2][]complex128
+	lut                ByteToCmplxLUT
 }
 
 func NewDemodulator(cfg *PacketConfig) (d Demodulator) {
@@ -267,33 +272,24 @@ func NewDemodulator(cfg *PacketConfig) (d Demodulator) {
 	d.pkt = make([]byte, (d.Cfg.PacketSymbols+7)>>3)
 
 	d.lut = NewByteToCmplxLUT()
+	d.initMatched()
 
 	return d
 }
 
 func (d *Demodulator) Demodulate(input []byte) []Packet {
+	if len(input) != d.Cfg.BlockSize2 {
+		panic("Demodulate requires one complete sample block")
+	}
 	copy(d.Raw, d.Raw[d.Cfg.BlockSize2:])
-	// Only need the last filter-length worth of samples.
-	// d.IQ is BlockSize + 9 for our case.
-	copy(d.IQ, d.IQ[d.Cfg.BlockSize:])
-	d.Filtered[0] = d.Filtered[len(d.Filtered)-1]
-	copy(d.Discriminated, d.Discriminated[d.Cfg.BlockSize:])
-	copy(d.Quantized, d.Quantized[d.Cfg.BlockSize:])
-
-	copy(d.Raw[d.Cfg.BufferLength<<1-d.Cfg.BlockSize2:], input)
-
-	d.lut.Execute(d.Raw[d.Cfg.BufferLength<<1-d.Cfg.BlockSize2:], d.IQ[9:])
-	RotateFs4(d.IQ[9:], d.IQ[9:])
-	FIR9(d.IQ, d.Filtered[1:])
-	Discriminate(d.Filtered, d.Discriminated[d.Cfg.BlockSize:])
-	Quantize(d.Discriminated[d.Cfg.BlockSize:], d.Quantized[d.Cfg.BufferLength-d.Cfg.BlockSize:])
-	d.Pack(d.Quantized)
-	return d.Slice(d.Search())
+	copy(d.Raw[len(d.Raw)-len(input):], input)
+	return d.demodulateMatched()
 }
 
 func (d *Demodulator) Reset() {
+	d.previousCandidates = nil
 	for idx := range d.Raw {
-		d.Raw[idx] = 0
+		d.Raw[idx] = 127
 	}
 	for idx := range d.IQ {
 		d.IQ[idx] = 0

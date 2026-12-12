@@ -45,7 +45,7 @@ import (
     "strconv"
     "fmt"
 
-    "github.com/mdickers47/rtldavis/protocol"
+    "github.com/jaxzin/rtldavis/protocol"
     "github.com/jpoirier/gortlsdr"
 )
 const maxTr = 8

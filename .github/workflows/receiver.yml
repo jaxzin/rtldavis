@@ -1,0 +1,41 @@
+name: Receiver
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: apt-get update -qq && apt-get install -y -qq librtlsdr-dev
+      - run: go test -mod=mod ./...
+      - if: matrix.runner == 'ubuntu-24.04'
+        run: go test -mod=mod -race ./...
+      - run: go vet -mod=mod ./...
+      - run: go build -mod=mod -trimpath -o /tmp/rtldavis .
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04-arm
+    container: golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: apt-get update -qq && apt-get install -y -qq librtlsdr-dev python3
+      - run: go build -mod=mod -trimpath -o /tmp/rtldavis-linux-arm64 .
+      - name: Publish commit-addressed binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/publish.py
